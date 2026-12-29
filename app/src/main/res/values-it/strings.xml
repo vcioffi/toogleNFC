@@ -1,0 +1,10 @@
+<resources>
+    <string name="action_turn_on">Accendi NFC</string>
+    <string name="action_turn_off">Spegni NFC</string>
+    <string name="action_open_settings">Apri impostazioni NFC</string>
+    <string name="action_refresh">Aggiorna</string>
+    <string name="notification_title">NFC acceso</string>
+    <string name="notification_text">Spegnilo se non ti serve.</string>
+    <string name="channel_name">NFC rimasto acceso</string>
+    <string name="channel_description">Ti avvisa una volta quando l\'NFC resta acceso</string>
+</resources>

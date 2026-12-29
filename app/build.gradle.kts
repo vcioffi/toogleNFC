@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "com.cioffi.nfctoggle"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.cioffi.nfctoggle"
         minSdk = 33
-        targetSdk = 33
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 

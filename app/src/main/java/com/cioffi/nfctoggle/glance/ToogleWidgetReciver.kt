@@ -1,59 +1,18 @@
 package com.cioffi.nfctoggle.glance
 
-import NFCToggleRefreshCallback
 import android.appwidget.AppWidgetManager
 import android.content.Context
-import android.content.Intent
-import android.nfc.NfcAdapter
-import android.util.Log
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
-import androidx.glance.state.PreferencesGlanceStateDefinition
-import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequest
-import androidx.work.WorkManager
-import com.cioffi.nfctoggle.CheckNFCWorker
 import com.cioffi.nfctoggle.ToggleNFCWidget
+import com.cioffi.nfctoggle.nfc.syncNfcUi
+import com.cioffi.nfctoggle.scheduleNfcCheck
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
-import java.util.concurrent.TimeUnit
-
 
 class ToggleWidgetReciver : GlanceAppWidgetReceiver() {
 
     override val glanceAppWidget: GlanceAppWidget = ToggleNFCWidget()
-    private val coroutineScope = MainScope()
-
-
-
-    private fun observeData(context: Context) {
-        coroutineScope.launch {
-
-            val nfcAdpt = NfcAdapter.getDefaultAdapter(context)
-            var isNFCOn by mutableStateOf(nfcAdpt.isEnabled())
-
-            scheduleNFCWorker(context)
-            val glanceId =
-                GlanceAppWidgetManager(context).getGlanceIds(ToggleNFCWidget::class.java).firstOrNull()
-
-            glanceId?.let {
-                updateAppWidgetState(context, PreferencesGlanceStateDefinition, it) { pref ->
-                    pref.toMutablePreferences().apply {
-                        this[nfcStatus] = isNFCOn
-                    }
-                }
-                glanceAppWidget.update(context, it)
-            }
-        }
-    }
 
     override fun onUpdate(
         context: Context,
@@ -61,36 +20,7 @@ class ToggleWidgetReciver : GlanceAppWidgetReceiver() {
         appWidgetIds: IntArray
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
-        observeData(context)
+        scheduleNfcCheck(context)
+        MainScope().launch { syncNfcUi(context.applicationContext) }
     }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == NFCToggleRefreshCallback.UPDATE_ACTION) {
-            observeData(context)
-        }
-    }
-
-
-
-    companion object {
-        val nfcStatus = booleanPreferencesKey("nfc_status")
-    }
-
-    fun scheduleNFCWorker(context: Context) {
-
-        val workManager = WorkManager.getInstance(context)
-
-
-        val request: PeriodicWorkRequest = PeriodicWorkRequest.Builder(
-            CheckNFCWorker::class.java, 15, TimeUnit.MINUTES, 15, TimeUnit.MINUTES)
-            .build()
-
-        workManager.enqueueUniquePeriodicWork(
-            "NFC_CONTROLLER",
-            ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
-            request
-        )
-    }
-
 }

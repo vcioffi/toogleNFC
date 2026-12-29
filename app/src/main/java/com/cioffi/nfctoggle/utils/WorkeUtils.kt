@@ -7,65 +7,70 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
-import android.provider.Settings
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.cioffi.nfctoggle.R
+import com.cioffi.nfctoggle.nfc.NfcController
+import com.cioffi.nfctoggle.nfc.NfcOffReceiver
+import com.cioffi.nfctoggle.nfc.nfcSettingsIntent
 
+private const val TAG = "NfcNotification"
+private const val CHANNEL_ID = "nfc_on"
+private const val NOTIFICATION_ID = 1
+private const val KEY_NOTIFIED = "nfc_on_notified"
 
-fun makeStatusNotification(message: String, context: Context) {
+private fun prefs(context: Context) =
+    context.getSharedPreferences("nfc_notification", Context.MODE_PRIVATE)
 
-    //intent for notification action
-    val intentNfcAcxtion = Intent(Settings.ACTION_NFC_SETTINGS)
-    intentNfcAcxtion.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    var pintentNfcAcxtion = PendingIntent.getActivity(context, 0, intentNfcAcxtion,
-        PendingIntent.FLAG_IMMUTABLE)
+/** Warns that NFC is on, once until it is seen off again, even if the user dismisses it. */
+fun notifyNfcOnOnce(context: Context) {
+    if (prefs(context).getBoolean(KEY_NOTIFIED, false)) return
 
-    // Make a channel if necessary
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        // Create the NotificationChannel, but only on API 26+ because
-        // the NotificationChannel class is new and not in the support library
-        val name =   "NFC"
-        val description = "Shows notifications whenever work starts"
-        val importance = NotificationManager.IMPORTANCE_HIGH
-        val channel = NotificationChannel("CHANNEL_ID", name, importance)
-        channel.description = description
-
-        // Add the channel
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager?
-
-        notificationManager?.createNotificationChannel(channel)
-    }
-
-    val action : NotificationCompat.Action = NotificationCompat.Action(R.drawable.nfc_icon,"Turn OFF driving mode", pintentNfcAcxtion)
-    // Create the notification
-    val builder = NotificationCompat.Builder(context, "CHANNEL_ID")
-        .setSmallIcon(R.drawable.nfc_icon)
-        .setContentTitle("NFC")
-        .setContentText(message)
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setVibrate(LongArray(0))
-        .addAction(action)
-
-    // Show the notification
-    if (ActivityCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS
-        ) != PackageManager.PERMISSION_GRANTED
+    if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+        != PackageManager.PERMISSION_GRANTED
     ) {
-        // TODO: Consider calling
-        //    ActivityCompat#requestPermissions
-        // here to request the missing permissions, and then overriding
-        //   public void onRequestPermissionsResult(int requestCode, String[] permissions,
-        //                                          int[] grantResults)
-        // to handle the case where the user grants the permission. See the documentation
-        // for ActivityCompat#requestPermissions for more details.
-        Log.v("Test ", "No notification permission")
+        Log.i(TAG, "No notification permission")
         return
     }
-    NotificationManagerCompat.from(context).notify(1, builder.build())
+
+    val channel = NotificationChannel(
+        CHANNEL_ID,
+        context.getString(R.string.channel_name),
+        NotificationManager.IMPORTANCE_HIGH
+    ).apply { description = context.getString(R.string.channel_description) }
+    val manager = NotificationManagerCompat.from(context)
+    manager.createNotificationChannel(channel)
+
+    val openSettings = PendingIntent.getActivity(
+        context, 0, nfcSettingsIntent(), PendingIntent.FLAG_IMMUTABLE
+    )
+    val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(R.drawable.nfc_icon)
+        .setContentTitle(context.getString(R.string.notification_title))
+        .setContentText(context.getString(R.string.notification_text))
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setContentIntent(openSettings)
+
+    if (NfcController(context).canToggle()) {
+        val turnOff = PendingIntent.getBroadcast(
+            context, 0, Intent(context, NfcOffReceiver::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        builder.addAction(
+            R.drawable.nfc_icon, context.getString(R.string.action_turn_off), turnOff
+        )
+    } else {
+        builder.addAction(
+            R.drawable.nfc_icon, context.getString(R.string.action_open_settings), openSettings
+        )
+    }
+
+    manager.notify(NOTIFICATION_ID, builder.build())
+    prefs(context).edit().putBoolean(KEY_NOTIFIED, true).apply()
+}
+
+fun clearNfcOnNotification(context: Context) {
+    NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    prefs(context).edit().remove(KEY_NOTIFIED).apply()
 }

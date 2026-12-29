@@ -1,60 +1,41 @@
 package com.cioffi.nfctoggle
 
 import android.content.Context
-import android.nfc.NfcAdapter
 import android.util.Log
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.cioffi.nfctoggle.utils.makeStatusNotification
+import com.cioffi.nfctoggle.nfc.syncNfcUi
+import com.cioffi.nfctoggle.utils.notifyNfcOnOnce
+import kotlinx.coroutines.CancellationException
+import java.util.concurrent.TimeUnit
 
+private const val TAG = "CheckNFCWorker"
 
-private const val  TAG = "Test Worker"
-
- class CheckNFCWorker  constructor(
-     private val context: Context,
-     workParams: WorkerParameters,
+/** Periodically refreshes the widgets and warns once when NFC has been left on. */
+class CheckNFCWorker(
+    private val context: Context,
+    workParams: WorkerParameters,
 ) : CoroutineWorker(context, workParams) {
 
-
-
-    override suspend fun doWork(): Result {
-
-        val nfcAdpt = NfcAdapter.getDefaultAdapter(context)
-        var isNFCOn by mutableStateOf(nfcAdpt.isEnabled())
-
-        if(isNFCOn) {
-            makeStatusNotification(
-                "NFC is On",
-                context
-            )
-        }
-        return try {
-            // Update the widget's text content
-            updateWidget(isNFCOn, context)
-            Result.success()
-        } catch(e: Exception) {
-            Log.e(TAG, "Exception in Worker")
-            Result.retry()
-        }
+    override suspend fun doWork(): Result = try {
+        if (syncNfcUi(context)) notifyNfcOnOnce(context)
+        Result.success()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "NFC check failed", e)
+        Result.retry()
     }
+}
 
-
-
-    suspend fun updateWidget(nfcStatus: Boolean, context: Context) {
-        // Iterate through all the available glance id's.
-        GlanceAppWidgetManager(context).getGlanceIds(ToggleNFCWidget::class.java).forEach { glanceId ->
-            updateAppWidgetState(context, glanceId) { prefs ->
-                prefs[booleanPreferencesKey("nfc_status")] = nfcStatus //new value
-            }
-        }
-        ToggleNFCWidget().updateAll(context)
-    }
-
+/** Safe to call repeatedly: an already scheduled check keeps its timing. */
+fun scheduleNfcCheck(context: Context) {
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        "NFC_CONTROLLER",
+        ExistingPeriodicWorkPolicy.KEEP,
+        PeriodicWorkRequestBuilder<CheckNFCWorker>(15, TimeUnit.MINUTES).build()
+    )
 }

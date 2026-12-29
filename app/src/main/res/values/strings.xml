@@ -1,3 +1,12 @@
 <resources>
-    <string name="app_name">NFC toggle</string>
+    <string name="app_name" translatable="false">NFC toggle</string>
+    <string name="tile_label" translatable="false">NFC</string>
+    <string name="action_turn_on">Turn on NFC</string>
+    <string name="action_turn_off">Turn off NFC</string>
+    <string name="action_open_settings">Open NFC settings</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="notification_title">NFC is on</string>
+    <string name="notification_text">Turn it off if you don\'t need it.</string>
+    <string name="channel_name">NFC left on</string>
+    <string name="channel_description">Warns you once when NFC has been left on</string>
 </resources>
